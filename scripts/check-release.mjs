@@ -62,7 +62,10 @@ if (lock.packages?.["node_modules/@fontsource/pretendard"]?.version !== "5.3.0")
 // 4.15.7 needed are gone (R-029). The lockfile holds the transitive versions and
 // the audit gate in CI fails on any new advisory.
 const requiredOverrides = {
-  moment: "2.31.0"
+  moment: "2.31.0",
+  // 3.0.1: GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh and GHSA-w3gc-668g-rf8f (fixed in
+  // 7.1.1) reach the audit through Kordoc's MCP SDK, which HanMark does not bundle (R-038).
+  "cross-spawn": "7.1.2"
 };
 const retiredOverrides = [
   "adm-zip",

@@ -1,6 +1,6 @@
 {
   "name": "hanmark",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "description": "No-setup Markdown export to HWPX, DOCX, self-contained HTML, and Editorial PDF.",
   "main": "main.js",
   "scripts": {
@@ -48,6 +48,7 @@
     "pele": "1.13.0"
   },
   "overrides": {
+    "cross-spawn": "7.1.2",
     "esbuild": "0.28.1",
     "moment": "2.31.0"
   },

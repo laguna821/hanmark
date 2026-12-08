@@ -2,6 +2,18 @@
 
 Only versions published as GitHub Releases are listed as releases. The 2.x milestones below preserve the internal development path that was consolidated into the public 2.4.2 release.
 
+## 3.0.1
+
+- Images (R-038): one loader for every export (HWPX and its preview, HTML, Editorial PDF, DOCX) now reads pictures from the Vault, from anywhere on this computer (`file:///…` and `file://C:/…` links, `C:\…` and `\\server\share\…` paths, `../` paths that leave the Vault, Obsidian `app://` addresses), from web addresses, and from data URIs. Files outside the Vault are read with Obsidian's `FileSystemAdapter.readLocalFile` only while a note is previewed or exported. Before, every local spelling failed with "Only HTTP, HTTPS, and data image URLs are supported" or "not found in the vault".
+- Images: a pasted path with spaces (`C:\Users\My Name\a.png`) is read as one destination; a leading `\\` keeps a network path.
+- Images: WebP, AVIF, SVG, and icons are drawn into PNG in the window; a WMF or EMF that wraps a bitmap gives that bitmap in every format, and one drawn only with lines and shapes goes into HWPX (as `image/wmf`/`image/emf`) and DOCX as it is. Pictures that Kordoc returns as they are from imported Hangul documents (for example a 12.8 MB WMF in a public application form) are exported again. TIFF and HEIC are reported with a request to convert them; a web page returned instead of a picture is named as such.
+- HWPX: a picture written with angle brackets, including every Obsidian embed whose name has a space (`![[Pasted image 20261208.png]]`), was not placed by Kordoc and showed as missing in HWPX and its preview. Pictures are now always written as plain tokens.
+- HTML, Editorial PDF, DOCX: one picture that cannot be embedded is reported on its own instead of stopping the export; the DOCX image dialog names DOCX. PDF still fails closed, but offers to continue with a missing-image label when every failed picture is in a format a PDF can never carry.
+- Note assembly: pictures of embedded notes are read with the shared tokenizer, and a relative path that leaves the Vault points at the file beside that note.
+- Editorial PDF: in two-column layout B, automatic table width keeps tables within one column like its pictures (a table that cannot fit is set as stacked entries); choose "Full text width" to span both columns. Layout A is unchanged.
+- New command: *Change local image paths in this note to file:/// links* rewrites pasted local paths that Obsidian does not draw, as one undoable change.
+- Dependencies: `cross-spawn` pinned to 7.1.2 for three new advisories reaching the audit through Kordoc's MCP SDK, which HanMark does not bundle.
+
 ## 3.0.0
 
 - Engine: replaced the pinned Kordoc 4.15.7 with Kordoc 4.25.0 and rewrote the build hardening for it (R-029). Kordoc's new PDF engine hayro (Rust, WebAssembly) is embedded in `main.js` and checked by SHA-256 at build time; PDF.js and the 24 injected Korean CMaps are no longer bundled. Kordoc's Hancom Office automation (PowerShell/COM) and its OCR code and model table are removed from the bundle; `hancomFallback: false` and `ocr: false` are forced on every parse. `main.js` contains no `fetch` call and no URL outside an allow-list of XML namespaces and links the interface shows.
