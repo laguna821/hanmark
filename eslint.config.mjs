@@ -41,7 +41,9 @@ const HANMARK_BRANDS = [
   "Ilsong College of Liberal Arts",
   "AI Convergence Research Institute",
   "Hallym Gothic",
-  "Human Myeongjo"
+  "Human Myeongjo",
+  // Image formats named in image messages (R-038)
+  "WebP"
 ];
 const HANMARK_ACRONYMS = [
   "BMP",
@@ -70,7 +72,13 @@ const HANMARK_ACRONYMS = [
   "ZIP",
   "DT",
   "MCP",
-  "AICR"
+  "AICR",
+  // Image formats named in image messages (R-038)
+  "AVIF",
+  "TIFF",
+  "HEIC",
+  "WMF",
+  "EMF"
 ];
 
 export default defineConfig([

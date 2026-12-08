@@ -1,5 +1,6 @@
 import JSZip from "jszip";
 import { pngDiagramMark } from "./pngMeta";
+import { metafileSize } from "./imageFormat";
 import {
   parseEditorialBlocks,
   type EditorialAlignment,
@@ -239,7 +240,20 @@ const IMAGE_EXTENSIONS: Readonly<Record<string, string>> = {
   "image/png": "png",
   "image/jpeg": "jpeg",
   "image/gif": "gif",
-  "image/bmp": "bmp"
+  "image/bmp": "bmp",
+  // A metafile drawn with lines and shapes: Word draws it itself (R-038).
+  "image/x-emf": "emf",
+  "image/x-wmf": "wmf"
+};
+
+/** Package content type of each media extension. */
+const MEDIA_CONTENT_TYPES: Readonly<Record<string, string>> = {
+  png: "image/png",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  bmp: "image/bmp",
+  emf: "image/x-emf",
+  wmf: "image/x-wmf"
 };
 
 function decodeDataUri(source: string): { mime: string; data: Uint8Array } | null {
@@ -515,7 +529,7 @@ class DocxBuilder {
     let entry = this.mediaBySource.get(source);
     if (entry === undefined) {
       const decoded = decodeDataUri(source);
-      const size = decoded ? rasterImageSize(decoded.data) : null;
+      const size = decoded ? rasterImageSize(decoded.data) ?? metafileSize(decoded.data) : null;
       const mark = decoded ? pngDiagramMark(decoded.data) : null;
       const scale = mark?.scale ?? 1;
       entry =
@@ -877,7 +891,7 @@ export async function writeDocx(markdown: string, options: DocxWriteOptions): Pr
 
   const imageDefaults = [...new Set(builder.media.map((entry) => IMAGE_EXTENSIONS[entry.mime]))]
     .sort()
-    .map((extension) => `<Default Extension="${extension}" ContentType="image/${extension}"/>`)
+    .map((extension) => `<Default Extension="${extension}" ContentType="${MEDIA_CONTENT_TYPES[extension] ?? `image/${extension}`}"/>`)
     .join("");
   const wordType = "application/vnd.openxmlformats-officedocument.wordprocessingml";
   const contentTypes =

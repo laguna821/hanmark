@@ -1,6 +1,8 @@
-import { App, TFile, normalizePath, requestUrl } from "obsidian";
+import { App, FileSystemAdapter, Platform, TFile, requestUrl } from "obsidian";
 import { t } from "../i18n";
 import type { ImageLoader, LoadedImage } from "./imageAssets";
+import { createImageLoader, type ImageLoaderHost } from "./imageLoaderCore";
+import { windowRasterizer } from "./imageRaster";
 
 const MAX_CACHE_BYTES = 96 * 1024 * 1024;
 const REQUEST_TIMEOUT_MS = 20_000;
@@ -71,47 +73,44 @@ async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   }
 }
 
-function decodeDataUri(source: string): LoadedImage {
-  const match = /^data:([^;,]+)?(;base64)?,(.*)$/s.exec(source);
-  if (!match) throw new Error(t("imageLoader.invalidDataUri"));
-  const bytes = match[2]
-    ? Uint8Array.from(Buffer.from(match[3], "base64"))
-    : Uint8Array.from(Buffer.from(decodeURIComponent(match[3]), "utf8"));
-  return { data: bytes, contentType: match[1] || undefined };
-}
-
-function cleanLocalSource(source: string): string {
-  let value = source.trim().replace(/^<|>$/g, "");
-  try {
-    value = decodeURI(value);
-  } catch {
-    /* keep the literal path */
-  }
-  return normalizePath(value.replace(/^\.\//, ""));
-}
-
-/** Obsidian-aware binary loader for remote URLs, data URIs, and Vault attachments. */
+/**
+ * Obsidian-aware picture loader for every exporter (R-038): web addresses, data URIs,
+ * Vault files, and files anywhere on this computer (`file:` URLs, drive and UNC paths,
+ * paths that leave the Vault). Files outside the Vault are read with Obsidian's own
+ * `FileSystemAdapter.readLocalFile`; Node's file system is not used. Pictures the
+ * exporters cannot embed as they are come back as PNG, drawn in the window.
+ */
 export function createObsidianImageLoader(app: App, sourceFile: TFile): ImageLoader {
-  return async (source: string): Promise<LoadedImage> => {
-    if (/^data:/i.test(source)) return cachedLoad(`data:${source}`, async () => decodeDataUri(source));
-    if (/^https?:\/\//i.test(source)) {
-      return cachedLoad(`remote:${source}`, async () => {
-        const response = await withTimeout(requestUrl({ url: source, method: "GET", throw: false }), REQUEST_TIMEOUT_MS);
-        if (response.status < 200 || response.status >= 300) throw new Error(t("imageLoader.httpFailed", { status: response.status }));
-        return {
-          data: new Uint8Array(response.arrayBuffer),
-          contentType: header(response.headers, "content-type")
-        };
-      });
-    }
-    if (/^[a-z][a-z0-9+.-]*:/i.test(source)) throw new Error(t("imageLoader.unsupportedScheme"));
-
-    const path = cleanLocalSource(source);
-    const file = app.metadataCache.getFirstLinkpathDest(path, sourceFile.path) ?? app.vault.getAbstractFileByPath(path);
-    if (!(file instanceof TFile)) throw new Error(t("imageLoader.notFound", { path }));
-    const key = `vault:${file.path}:${file.stat.mtime}:${file.stat.size}`;
-    return cachedLoad(key, async () => ({ data: await app.vault.readBinary(file) }));
+  const adapter = app.vault.adapter;
+  const disk = adapter instanceof FileSystemAdapter ? adapter : null;
+  const host: ImageLoaderHost = {
+    notePath: sourceFile.path,
+    basePath: disk?.getBasePath(),
+    windows: Platform.isWin,
+    caseInsensitive: Platform.isWin || Platform.isMacOS,
+    linkFile: (linkpath, notePath) => {
+      const file = app.metadataCache.getFirstLinkpathDest(linkpath, notePath);
+      return file instanceof TFile ? { path: file.path, mtime: file.stat.mtime, size: file.stat.size } : null;
+    },
+    vaultFile: (path) => {
+      const file = app.vault.getAbstractFileByPath(path);
+      return file instanceof TFile ? { path: file.path, mtime: file.stat.mtime, size: file.stat.size } : null;
+    },
+    readVaultFile: async (path) => {
+      const file = app.vault.getAbstractFileByPath(path);
+      if (!(file instanceof TFile)) throw new Error(t("imageLoader.notFound", { path }));
+      return app.vault.readBinary(file);
+    },
+    readLocalFile: disk ? (path) => FileSystemAdapter.readLocalFile(path) : undefined,
+    fetchRemote: async (url) => {
+      const response = await withTimeout(requestUrl({ url, method: "GET", throw: false }), REQUEST_TIMEOUT_MS);
+      if (response.status < 200 || response.status >= 300) throw new Error(t("imageLoader.httpFailed", { status: response.status }));
+      return { data: new Uint8Array(response.arrayBuffer), contentType: header(response.headers, "content-type") };
+    },
+    cached: cachedLoad,
+    rasterize: windowRasterizer(() => activeDocument)
   };
+  return createImageLoader(host);
 }
 
 export function clearImageMemoryCache(): void {

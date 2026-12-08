@@ -160,6 +160,14 @@ const RASTER_BASE64_SIGNATURES: Record<string, string> = {
   gif: "R0lGOD",
   bmp: "Qk"
 };
+/**
+ * Metafiles Word draws itself (R-038): a placeable WMF, a memory or disk WMF, an EMF.
+ * Accepted only in structured mode (the DOCX writer); HTML and PDF never take them.
+ */
+const METAFILE_BASE64_SIGNATURES: Record<string, readonly string[]> = {
+  "x-wmf": ["183Gmg", "AQAJAA", "AgAJAA"],
+  "x-emf": ["AQAAA"]
+};
 const ALLOWED_HTML_TAGS = new Set([
   "a",
   "b",
@@ -276,8 +284,12 @@ function hasUnsafeControlCharacter(value: string): boolean {
 
 function structurallyValidRasterBase64(mime: string, value: string): boolean {
   const signature = RASTER_BASE64_SIGNATURES[mime.toLowerCase()];
-  if (!signature || value.length === 0 || value.length % 4 !== 0) return false;
-  if (!value.startsWith(signature)) return false;
+  return signature ? structurallyValidBase64([signature], value) : false;
+}
+
+function structurallyValidBase64(signatures: readonly string[], value: string): boolean {
+  if (!signatures.length || value.length === 0 || value.length % 4 !== 0) return false;
+  if (!signatures.some((signature) => value.startsWith(signature))) return false;
 
   let padding = 0;
   for (let index = 0; index < value.length; index += 1) {
@@ -311,12 +323,31 @@ export function safeEditorialImageUrl(value: string): string {
   return "";
 }
 
+/** A signature-checked WMF or EMF data URL, or "" (R-038). */
+function safeMetafileUrl(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed || hasUnsafeControlCharacter(trimmed)) return "";
+  const lower = trimmed.slice(0, 40).toLowerCase();
+  for (const [mime, signatures] of Object.entries(METAFILE_BASE64_SIGNATURES)) {
+    const prefix = `data:image/${mime};base64,`;
+    if (!lower.startsWith(prefix)) continue;
+    return structurallyValidBase64(signatures, trimmed.slice(prefix.length)) ? trimmed : "";
+  }
+  return "";
+}
+
+/** The image sources the current parse may keep: rasters always, metafiles for the DOCX writer only. */
+function safeImageSource(value: string): string {
+  return safeEditorialImageUrl(value) || (structuredMode ? safeMetafileUrl(value) : "");
+}
+
 // markdown-it deliberately rejects BMP data URLs in its default link
 // validator. HanMark imports BMP images from HWPX, so allow only the same
-// signature-checked raster data URLs that the Editorial renderer can emit.
+// signature-checked raster data URLs that the Editorial renderer can emit
+// (and, for the DOCX writer, the metafiles Word draws).
 MARKDOWN.validateLink = (value: string): boolean =>
   DEFAULT_MARKDOWN_VALIDATE_LINK(value) ||
-  safeEditorialImageUrl(value) !== "";
+  safeImageSource(value) !== "";
 
 export function safeEditorialLinkUrl(value: string): string {
   const trimmed = value.trim();
@@ -823,7 +854,7 @@ function parseInlineTokens(tokens: MarkdownToken[]): EditorialInline[] {
           if (event.tag === "br") {
             current().push({ type: "hardbreak" });
           } else if (event.tag === "img") {
-            const src = safeEditorialImageUrl(
+            const src = safeImageSource(
               htmlAttribute(event.attributes, "src")
             );
             const alt = htmlAttribute(event.attributes, "alt");
@@ -870,7 +901,7 @@ function parseInlineTokens(tokens: MarkdownToken[]): EditorialInline[] {
         current().push({ type: "code", value: token.content });
         break;
       case "image": {
-        const src = safeEditorialImageUrl(tokenAttribute(token, "src"));
+        const src = safeImageSource(tokenAttribute(token, "src"));
         const alt = token.content;
         if (src || structuredMode) current().push({ type: "image", src, alt });
         else appendExtendedText(current(), alt);
@@ -952,7 +983,7 @@ function htmlNodesToInlines(
       continue;
     }
     if (node.tag === "img") {
-      const src = safeEditorialImageUrl(htmlAttribute(node.attributes, "src"));
+      const src = safeImageSource(htmlAttribute(node.attributes, "src"));
       const alt = htmlAttribute(node.attributes, "alt");
       if (src || structuredMode) output.push({ type: "image", src, alt });
       else appendExtendedText(output, alt);

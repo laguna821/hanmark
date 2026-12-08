@@ -1,4 +1,5 @@
 import { markdownImageTokens } from "./markdownImageTokens";
+import { IMAGE_FILE_NAME } from "./imageFormat";
 import {
   resolveOutputLocale,
   t,
@@ -54,7 +55,10 @@ export interface MarkdownAdapterOptions {
   outputLanguage?: LanguagePreference;
 }
 
-const IMAGE_EXT = /\.(?:avif|bmp|gif|jpe?g|png|svg|tiff?|webp|wmf|emf)$/i;
+/** Picture embeds, shared with the HTML, PDF and DOCX path so every exporter takes the same ones (R-038). */
+const IMAGE_EXT = IMAGE_FILE_NAME;
+/** `![[picture.png|300]]` and `|300x200` give a display size, not a caption. */
+const EMBED_SIZE = /^\d+(?:x\d+)?$/iu;
 const FENCE = /^\s*(`{3,}|~{3,})/;
 
 const CALLOUT_LABELS: Readonly<Record<string, MessageKey>> = {
@@ -346,7 +350,7 @@ export function adaptMarkdownForKordoc(
     line = line.replace(/!\[\[([^\]]+)\]\]/g, (_all, inner: string) => {
       const [targetPart, aliasPart] = String(inner).split("|", 2);
       const target = targetPart.split("#", 1)[0].trim();
-      const alias = (aliasPart || nodeLabel(target)).trim();
+      const alias = (aliasPart && !EMBED_SIZE.test(aliasPart.trim()) ? aliasPart : nodeLabel(target)).trim();
       if (IMAGE_EXT.test(target)) {
         imageRefs.add(target);
         const destination = /[\s()]/.test(target) ? `<${target}>` : target;

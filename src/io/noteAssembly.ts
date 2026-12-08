@@ -1,4 +1,6 @@
 import { tOut, type Locale } from "../i18n";
+import { transformMarkdownImageTokens } from "./markdownImageTokens";
+import { fileUrlFromPath, normalizeFilePath } from "./imageSource";
 
 /**
  * Note assembly (2.7.0 W6): `![[note]]`, `![[note#Heading]]` and `![[note#^block]]`
@@ -12,6 +14,12 @@ export interface AssemblyHost {
   /** Resolve a link path as Obsidian would from `sourcePath`; null when missing. */
   resolve(linkpath: string, sourcePath: string): { path: string; extension: string } | null;
   read(path: string): Promise<string>;
+  /**
+   * The folder on disk that holds a Vault folder, when the Vault is on a local disk.
+   * An embedded note's picture outside the Vault (`../../Pictures/a.png`) is then
+   * rewritten to that file, since the root note sits in another folder (R-038).
+   */
+  diskFolder?(vaultFolder: string): string | null;
 }
 
 export type AssemblyIssueCode = "missing" | "cycle" | "depth" | "section";
@@ -181,14 +189,19 @@ function rewriteImageSources(markdown: string, notePath: string, host: AssemblyH
         const suffix = hash >= 0 ? target.slice(hash) : "";
         return `![[${[`${resolved.path}${suffix}`, ...rest].join("|")}]]`;
       });
-      next = next.replace(/!\[([^\]]*)\]\(([^)]+)\)/gu, (whole: string, alt: string, destination: string) => {
-        const source = destination.trim().split(/\s+"/u, 1)[0];
+      // The shared tokenizer reads destinations with parentheses and <…> correctly.
+      next = transformMarkdownImageTokens(next, ({ raw: whole, alt, source }) => {
         if (EXTERNAL_SOURCE.test(source) || source.startsWith("/")) return whole;
         const decoded = decodeLinkDestination(source);
+        const label = alt.replace(/[[\]]/gu, " ");
         const resolved =
           host.resolve(joinVaultPath(parentFolder(notePath), decoded), notePath) ??
           host.resolve(decoded, notePath);
-        return resolved ? `![${alt}](<${resolved.path}>)` : whole;
+        if (resolved) return `![${label}](<${resolved.path}>)`;
+        // Outside the Vault: the file next to the embedded note on disk.
+        const folder = host.diskFolder?.(parentFolder(notePath));
+        if (!folder) return whole;
+        return `![${label}](<${fileUrlFromPath(normalizeFilePath(`${folder}/${decoded.replace(/\\/gu, "/")}`))}>)`;
       });
       return next;
     })

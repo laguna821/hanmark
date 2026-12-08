@@ -363,17 +363,17 @@ export const en: MessageTable = {
   "settings.pdf.theme.manage": "Manage PDF themes",
   "settings.pdf.layout.name": "Default PDF layout",
   "settings.pdf.layout.desc":
-    "Two-column layouts place images either across the full width or within one column. You can change it for a single export in the export window.",
+    "Two-column layouts place images across the full width, or keep images and tables within one column. You can change it for a single export in the export window.",
   "settings.pdf.gap.name": "PDF column gap",
   "settings.pdf.tableWidth.name": "PDF table width",
   "settings.pdf.tableWidth.desc":
-    "Applies to two-column output. Automatic picks a readable width for each table, independent of the image width setting.",
+    "Applies to two-column output. Automatic picks a readable width for each table when images run across the full width, and keeps tables within one column when images stay in one column. Full text width always spans both columns.",
   "settings.pdf.sectionBreaks.name": "Start a new PDF page at each top-level heading",
   "settings.pdf.sectionBreaks.desc":
     "Uses the top-level headings of the body, excluding the cover title. Consecutive headings stay together.",
   "pdf.layout.single": "Single column (as before)",
   "pdf.layout.twoColumnA": "Two columns · full-width images",
-  "pdf.layout.twoColumnB": "Two columns · column-width images",
+  "pdf.layout.twoColumnB": "Two columns · column-width images and tables",
   "pdf.tableWidth.auto": "Automatic",
   "pdf.tableWidth.column": "One column",
   "pdf.tableWidth.full": "Full text width",
@@ -2050,6 +2050,10 @@ export const en: MessageTable = {
     one: "Could not embed {count} image in the HTML",
     other: "Could not embed {count} images in the HTML"
   },
+  "exportFlow.docxImageFailure.title": {
+    one: "Could not embed {count} image in the DOCX",
+    other: "Could not embed {count} images in the DOCX"
+  },
   "exportFlow.htmlImageFailure.desc":
     "Check the network or attachment paths and try again, or continue with a note in place of each missing image. Failed external addresses are not kept in the HTML.",
   "exportFlow.imageFailure.more": "…and {count} more",
@@ -2059,6 +2063,8 @@ export const en: MessageTable = {
   },
   "exportFlow.pdfImageFailure.desc":
     "HanMark never leaves missing images out of a PDF silently. Check the network or attachment paths and try again, or cancel the PDF export.",
+  "exportFlow.pdfImageFailure.permanent":
+    "These images are in a format a PDF can't carry, so trying again gives the same result. Continue with a missing-image label in their place, or convert them to PNG or JPEG and try again.",
   "exportFlow.pdfImageFailure.cancel": "Cancel PDF export",
 
   // Command palette (main.ts)
@@ -2066,6 +2072,12 @@ export const en: MessageTable = {
   "command.openExportCenter": "Export",
   "command.exportToHangul": "Export back to a Hangul document",
   "command.quickExportHwpx": "Quick HWPX export (no installation needed)",
+  "command.localImageLinks": "Change local image paths in this note to file:/// links",
+  "notice.localImageLinks.done": {
+    one: "Changed {count} local image path to a file:/// link. The editor now shows the image too.",
+    other: "Changed {count} local image paths to file:/// links. The editor now shows the images too."
+  },
+  "notice.localImageLinks.none": "There are no local image paths to change.",
   "command.exportGongmun": "Export official document HWPX",
   "command.patchOriginal": "Advanced (legacy): create an edited copy in the original format",
   "command.cleanLegacyCopy": "Create a plain Markdown copy of a legacy imported note",
@@ -2155,7 +2167,15 @@ export const en: MessageTable = {
   "hwpReport.generateFull.failed": "Could not create the new file: {detail}",
 
   // Image embedding for HWPX, HTML, and PDF (imageAssets.ts)
-  "image.unsupported": "The image is not supported or is damaged. Use a PNG, JPEG, GIF, or BMP image.",
+  "image.unsupported":
+    "The image format is unknown or the file is damaged. PNG, JPEG, GIF, BMP, WebP, AVIF, SVG, WMF, and EMF images can be used.",
+  "image.format.html": "A web page came back instead of an image. Check that the address points at the image file itself.",
+  "image.format.tiff": "TIFF images can't be read. Save the image as PNG or JPEG and use that instead.",
+  "image.format.heic": "HEIC photos can't be read. Save the photo as JPEG or PNG and use that instead.",
+  "image.format.drawFailed": "Couldn't convert the {format} image to PNG: {detail}",
+  "image.format.noWindow": "There is no window to draw the image in.",
+  "image.format.vectorMetafile":
+    "A {format} image drawn with lines and shapes can't go into HTML or PDF. HWPX and DOCX exports keep it as it is.",
   "image.noDimensions": "Could not read the image dimensions.",
   "image.tooManyPixels": "The image has too many pixels: {width}×{height}",
   "image.tooMany": "The document exceeds the limit of {limit} images.",
@@ -2198,8 +2218,11 @@ export const en: MessageTable = {
   "imageLoader.timeout": "The image request took longer than {seconds} seconds.",
   "imageLoader.invalidDataUri": "The data URL image is not valid.",
   "imageLoader.httpFailed": "Remote image request failed: HTTP {status}",
-  "imageLoader.unsupportedScheme": "Only HTTP, HTTPS, and data image URLs are supported.",
-  "imageLoader.notFound": "Could not find the image file in the vault: {path}",
+  "imageLoader.unsupportedScheme":
+    "Images at {scheme}: addresses can't be read. Use a file in the vault, a file path on this computer (a file:/// address or a path such as C:\\), an http(s) address, or a data URL.",
+  "imageLoader.notFound": "Could not find the image file: {path}",
+  "imageLoader.readFailed": "Couldn't read the image file: {path} ({detail})",
+  "imageLoader.localUnavailable": "Files outside the vault can't be read on this device: {path}",
 
   // Written into the exported HTML (legacy-port/htmlExport.ts, read through tOut)
   "htmlOut.task.done": "Done",

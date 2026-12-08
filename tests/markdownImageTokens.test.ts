@@ -27,6 +27,19 @@ describe("Markdown image token scanner", () => {
     );
   });
 
+  it("reads a pasted local path with spaces as one destination, before a title or the closing parenthesis (R-038)", () => {
+    const markdown = [
+      "![사진](C:\\Users\\사용자 이름\\Desktop\\사진 1.png)",
+      "![제목 있음](C:\\My Pics\\a.png \"설명\")",
+      "![끝 공백](x y )",
+      "![평범](plain.png)"
+    ].join(" ");
+    assert.deepEqual(
+      markdownImageTokens(markdown).map(({ source }) => source),
+      ["C:\\Users\\사용자 이름\\Desktop\\사진 1.png", "C:\\My Pics\\a.png", "x y", "plain.png"]
+    );
+  });
+
   it("rewrites only complete image spans", () => {
     const markdown = "앞 ![그림](folder/a(b).bmp) 뒤 [링크](page)";
     assert.equal(

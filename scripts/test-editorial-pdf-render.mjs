@@ -218,8 +218,22 @@ try {
       if (!sourcePath && tableWidth === "auto") {
         const choices = Object.fromEntries(result.tableChoices.map(table => [table.id, table.width]));
         assert.equal(choices.t4, "column", "Small numeric tables stay in one column");
-        assert.equal(choices.t5, "full", "Dense explanation tables expand");
-        assert.equal(choices.t6, "full", "The six-column appendix expands");
+        if (mode === "two-column-b") {
+          // R-038: layout B keeps automatic tables within one column, like its figures.
+          assert.ok(Object.values(choices).every(width => width === "column"), "Layout B keeps every automatic table in one column");
+        } else {
+          assert.equal(choices.t5, "full", "Dense explanation tables expand");
+          assert.equal(choices.t6, "full", "The six-column appendix expands");
+        }
+      }
+      if (mode === "two-column-b" && tableWidth !== "full") {
+        const tooWide = await page.evaluate(() => {
+          const column = document.querySelector(".hanmark-pdf-column")?.getBoundingClientRect().width ?? 0;
+          return Array.from(document.querySelectorAll(".hanmark-pdf-page figure, .hanmark-pdf-page .hanmark-pdf-wide-table, .hanmark-pdf-page table, .hanmark-pdf-page img, .hanmark-pdf-page svg"))
+            .map(node => ({ tag: node.tagName, width: node.getBoundingClientRect().width }))
+            .filter(item => item.width > column + 1);
+        });
+        assert.deepEqual(tooWide, [], "Layout B keeps every figure and table within one column");
       }
     }
     const failures = await page.evaluate(() => Array.from(document.querySelectorAll(".hanmark-pdf-page"), page => {

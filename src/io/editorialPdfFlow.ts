@@ -1,5 +1,5 @@
 import { t } from "../i18n";
-import { normalizeEditorialPdfLayout, type EditorialPdfLayout } from "./editorialPdfLayout";
+import { effectivePdfTableWidth, normalizeEditorialPdfLayout, type EditorialPdfLayout } from "./editorialPdfLayout";
 import { createPdfElement, createPdfMeasurementStyle, PdfMeasurer } from "./editorialPdfMeasure";
 import { preparePdfTable } from "./editorialPdfTables";
 
@@ -449,7 +449,7 @@ export async function layoutEditorialPdf(
     let tableNumber = 0;
     for (const unit of units) {
       if (unit.kind !== "table") continue;
-      const prepared = preparePdfTable(unit.node, `t${++tableNumber}`, measurer, composer.width, PAGE_WIDTH, PAGE_HEIGHT - 2 * FIGURE_GAP, layout.tableWidth);
+      const prepared = preparePdfTable(unit.node, `t${++tableNumber}`, measurer, composer.width, PAGE_WIDTH, PAGE_HEIGHT - 2 * FIGURE_GAP, effectivePdfTableWidth(layout));
       unit.node = prepared.node; unit.full = prepared.width === "full";
     }
     let pageNumber = 0;

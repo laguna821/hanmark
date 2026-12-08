@@ -21,6 +21,16 @@ export function normalizeEditorialPdfLayout(value: unknown): EditorialPdfLayout 
   };
 }
 
+/**
+ * The table width a layout actually uses (R-038). Layout B keeps pictures within one
+ * column, and its automatic table width keeps tables there too; a table that cannot
+ * fit is set as stacked entries, as with "one column". Only an explicit "full text
+ * width" spans both columns in B. Layout A keeps the automatic choice of R-016.
+ */
+export function effectivePdfTableWidth(layout: EditorialPdfLayout): EditorialPdfLayout["tableWidth"] {
+  return layout.mode === "two-column-b" && layout.tableWidth === "auto" ? "column" : layout.tableWidth;
+}
+
 /** Dropdown labels in the interface language, keyed by stored layout mode. */
 export function editorialPdfLayoutChoices(): Record<EditorialPdfLayout["mode"], string> {
   return {

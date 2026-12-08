@@ -1,4 +1,4 @@
-import { TFile, type App } from "obsidian";
+import { FileSystemAdapter, TFile, type App } from "obsidian";
 import type { AssemblyHost } from "./noteAssembly";
 import { t } from "../i18n";
 
@@ -15,6 +15,12 @@ export function createVaultAssemblyHost(app: App): AssemblyHost {
       const file = app.vault.getAbstractFileByPath(path);
       if (!(file instanceof TFile)) throw new Error(t("assembly.warning.missing", { names: path }));
       return app.vault.cachedRead(file);
+    },
+    diskFolder(vaultFolder) {
+      const adapter = app.vault.adapter;
+      if (!(adapter instanceof FileSystemAdapter)) return null;
+      const base = adapter.getBasePath().replace(/\\/gu, "/").replace(/\/+$/u, "");
+      return vaultFolder ? `${base}/${vaultFolder}` : base;
     }
   };
 }

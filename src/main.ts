@@ -63,6 +63,7 @@ import {
   hasHanmarkSourceMetadata
 } from "./io/legacyImportMigration";
 import { createObsidianImageLoader } from "./io/obsidianImageLoader";
+import { displayableLocalImageLinks } from "./io/localImageLinks";
 import {
   chooseImageFailureAction,
   exportGongmunFormBesideNote,
@@ -200,11 +201,12 @@ interface AppWithCommands {
 }
 
 type HtmlImageFailureAction = "retry" | "continue" | "cancel";
-type PdfImageFailureAction = "retry" | "cancel";
+type PdfImageFailureAction = "retry" | "continue" | "cancel";
 
 function chooseHtmlImageFailureAction(
   app: App,
-  failures: ImageFailure[]
+  failures: ImageFailure[],
+  format: "html" | "docx" = "html"
 ): Promise<HtmlImageFailureAction> {
   return new Promise((resolve) => {
     let resolved = false;
@@ -214,7 +216,10 @@ function chooseHtmlImageFailureAction(
       resolve(action);
     };
     const modal = new Modal(app);
-    modal.titleEl.setText(t("exportFlow.htmlImageFailure.title", { count: failures.length }));
+    // The DOCX export asks the same question; its title names DOCX, not HTML (R-038).
+    modal.titleEl.setText(
+      t(format === "docx" ? "exportFlow.docxImageFailure.title" : "exportFlow.htmlImageFailure.title", { count: failures.length })
+    );
     modal.contentEl.createEl("p", {
       text: t("exportFlow.htmlImageFailure.desc")
     });
@@ -275,8 +280,11 @@ function choosePdfImageFailureAction(
     };
     const modal = new Modal(app);
     modal.titleEl.setText(t("exportFlow.pdfImageFailure.title", { count: failures.length }));
+    // PDF fails closed (no silent omission), except where trying again cannot help:
+    // every picture left is in a format a PDF can never carry (R-038).
+    const permanent = failures.length > 0 && failures.every((failure) => failure.permanent === true);
     modal.contentEl.createEl("p", {
-      text: t("exportFlow.pdfImageFailure.desc")
+      text: t(permanent ? "exportFlow.pdfImageFailure.permanent" : "exportFlow.pdfImageFailure.desc")
     });
     const list = modal.contentEl.createEl("ul");
     for (const failure of failures.slice(0, 10)) {
@@ -301,6 +309,16 @@ function choosePdfImageFailureAction(
       finish("retry");
       modal.close();
     };
+    if (permanent) {
+      const continueButton = controls.createEl("button", {
+        text: t("save.imageFailure.continue"),
+        attr: { type: "button" }
+      });
+      continueButton.onclick = () => {
+        finish("continue");
+        modal.close();
+      };
+    }
     const cancel = controls.createEl("button", {
       text: t("exportFlow.pdfImageFailure.cancel"),
       attr: { type: "button" }
@@ -403,7 +421,7 @@ export default class HanmarkPlugin extends Plugin {
         const file = sourcePath ? this.app.vault.getAbstractFileByPath(sourcePath) : null;
         return file instanceof TFile ? createObsidianImageLoader(this.app, file) : null;
       },
-      onImageFailures: (failures) => chooseHtmlImageFailureAction(this.app, failures),
+      onImageFailures: (failures) => chooseHtmlImageFailureAction(this.app, failures, "docx"),
       getOutputLanguage: () => this.settings.outputLanguage,
       prepareMarkdown: async (body, sourcePath) => {
         if (!sourcePath) return body;
@@ -876,6 +894,25 @@ export default class HanmarkPlugin extends Plugin {
           await this.afterExport(outcome);
           return outcome;
         })
+    });
+    this.addCommand({
+      id: "local-image-links-to-file-urls",
+      name: t("command.localImageLinks"),
+      editorCallback: (editor) => {
+        // Pasted paths such as C:\Users\…\a.png are exported, but Obsidian itself does
+        // not draw them; file:/// links are drawn by both (R-038). One undoable change.
+        const result = displayableLocalImageLinks(editor.getValue());
+        if (!result.changed) {
+          new Notice(t("notice.localImageLinks.none"));
+          return;
+        }
+        const cursor = editor.getCursor();
+        editor.transaction({
+          changes: [{ from: { line: 0, ch: 0 }, to: editor.offsetToPos(editor.getValue().length), text: result.markdown }]
+        });
+        editor.setCursor(cursor);
+        new Notice(t("notice.localImageLinks.done", { count: result.changed }));
+      }
     });
     this.addCommand({
       id: "gongmun-export-hwpx",
@@ -1583,6 +1620,7 @@ export default class HanmarkPlugin extends Plugin {
         if (action === "cancel") {
           return { format: "pdf", status: "cancelled" };
         }
+        if (action === "continue") break;
         progress.setMessage(t("exportFlow.pdf.retrying"));
       }
       progress.setMessage(nativePrint ? t("exportFlow.pdf.openingPrint") : t("exportFlow.pdf.generating"));

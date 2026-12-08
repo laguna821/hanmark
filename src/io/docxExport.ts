@@ -320,7 +320,8 @@ export class DocxExportService {
     let missing = 0;
     if (loader) {
       for (;;) {
-        const prepared = await prepareSelfContainedHtmlMarkdown(body, { loader, outputLanguage });
+        // Word draws WMF and EMF itself, so a vector metafile stays one (R-038).
+        const prepared = await prepareSelfContainedHtmlMarkdown(body, { loader, outputLanguage, metafiles: "embed" });
         markdown = prepared.markdown;
         missing = prepared.failures.length;
         if (!missing || !askAboutImages || !this.onImageFailures) break;

@@ -300,17 +300,17 @@ export const ko = {
   "settings.pdf.theme.manage": "PDF 테마 관리",
   "settings.pdf.layout.name": "PDF 기본 편집 방식",
   "settings.pdf.layout.desc":
-    "2단 A는 전체 폭 그림, B는 한 단 폭 그림을 배치합니다. 내보내기 창에서 이번 출력만 변경할 수 있습니다.",
+    "2단 A는 그림을 전체 폭으로, B는 그림과 표를 한 단 폭으로 배치합니다. 내보내기 창에서 이번 출력만 변경할 수 있습니다.",
   "settings.pdf.gap.name": "PDF 가운데 간격",
   "settings.pdf.tableWidth.name": "PDF 표 폭",
   "settings.pdf.tableWidth.desc":
-    "2단 출력에 적용합니다. 자동은 표마다 읽기 좋은 폭을 고르며 그림 A/B 설정과 독립적입니다.",
+    "2단 출력에 적용합니다. 자동은 2단 A에서 표마다 읽기 좋은 폭을 고르고, 2단 B에서는 한 단 폭을 지킵니다. 본문 전체 폭을 고르면 어느 쪽이든 전체 폭입니다.",
   "settings.pdf.sectionBreaks.name": "PDF 최상위 제목에서 새 페이지 시작",
   "settings.pdf.sectionBreaks.desc":
     "표지 제목을 제외한 본문 최상위 제목을 기준으로 합니다. 연속 제목은 한 묶음으로 처리합니다.",
   "pdf.layout.single": "기존 1단",
   "pdf.layout.twoColumnA": "2단 A — 전체 폭 그림",
-  "pdf.layout.twoColumnB": "2단 B — 한 단 폭 그림",
+  "pdf.layout.twoColumnB": "2단 B — 한 단 폭 그림·표",
   "pdf.tableWidth.auto": "자동",
   "pdf.tableWidth.column": "한 단",
   "pdf.tableWidth.full": "본문 전체 폭",
@@ -1890,12 +1890,15 @@ export const ko = {
   // Commands, export flows, images, HTML output, and reports
   // Image failure dialogs of HTML and PDF export (main.ts)
   "exportFlow.htmlImageFailure.title": "HTML 이미지 {count}개를 포함하지 못했습니다",
+  "exportFlow.docxImageFailure.title": "DOCX 이미지 {count}개를 포함하지 못했습니다",
   "exportFlow.htmlImageFailure.desc":
     "네트워크 또는 첨부 경로를 확인해 다시 시도하거나, 해당 위치를 누락 안내로 바꾸어 계속할 수 있습니다. 실패한 외부 주소는 HTML에 남지 않습니다.",
   "exportFlow.imageFailure.more": "외 {count}개",
   "exportFlow.pdfImageFailure.title": "PDF 이미지 {count}개를 포함하지 못했습니다",
   "exportFlow.pdfImageFailure.desc":
     "PDF에는 누락된 이미지를 조용히 제외하지 않습니다. 네트워크 또는 첨부 경로를 확인해 다시 시도하거나 PDF 내보내기를 취소하세요.",
+  "exportFlow.pdfImageFailure.permanent":
+    "아래 그림은 PDF에 넣을 수 없는 형식이라 다시 시도해도 같습니다. 그 자리에 누락 표시를 남기고 계속하거나, 그림을 PNG·JPEG로 바꾼 뒤 다시 시도하세요.",
   "exportFlow.pdfImageFailure.cancel": "PDF 내보내기 취소",
 
   // Command palette (main.ts)
@@ -1903,6 +1906,9 @@ export const ko = {
   "command.openExportCenter": "내보내기",
   "command.exportToHangul": "한글로 다시 내보내기",
   "command.quickExportHwpx": "빠른 HWPX 내보내기 (설치 불필요)",
+  "command.localImageLinks": "이 노트의 로컬 그림 경로를 file:/// 주소로 바꾸기",
+  "notice.localImageLinks.done": "로컬 그림 경로 {count}개를 file:/// 주소로 바꿨습니다. 이제 편집 화면에도 그림이 보입니다.",
+  "notice.localImageLinks.none": "바꿀 로컬 그림 경로가 없습니다.",
   "command.exportGongmun": "공문서 HWPX 내보내기",
   "command.patchOriginal": "고급·레거시: 원본 형식 보존 수정본 만들기",
   "command.cleanLegacyCopy": "레거시 가져오기 노트를 일반 Markdown 사본으로 만들기",
@@ -1982,7 +1988,15 @@ export const ko = {
   "hwpReport.generateFull.failed": "새 파일 생성 실패: {detail}",
 
   // Image embedding for HWPX, HTML, and PDF (imageAssets.ts)
-  "image.unsupported": "지원하지 않거나 손상된 이미지입니다. PNG·JPEG·GIF·BMP를 사용하세요.",
+  "image.unsupported":
+    "그림 형식을 알 수 없거나 파일이 손상되었습니다. PNG·JPEG·GIF·BMP·WebP·AVIF·SVG·WMF·EMF 그림을 쓸 수 있습니다.",
+  "image.format.html": "그림 대신 웹 페이지가 돌아왔습니다. 주소가 그림 파일을 직접 가리키는지 확인하세요.",
+  "image.format.tiff": "TIFF 그림은 읽을 수 없습니다. PNG나 JPEG로 바꿔 넣어 주세요.",
+  "image.format.heic": "HEIC 사진은 읽을 수 없습니다. JPEG나 PNG로 바꿔 넣어 주세요.",
+  "image.format.drawFailed": "{format} 그림을 PNG로 바꾸지 못했습니다: {detail}",
+  "image.format.noWindow": "그림을 그릴 창이 없습니다.",
+  "image.format.vectorMetafile":
+    "선과 도형으로 그린 {format} 그림은 HTML·PDF에 넣을 수 없습니다. HWPX와 DOCX에는 원본 그대로 들어갑니다.",
   "image.noDimensions": "이미지 크기 정보를 읽을 수 없습니다.",
   "image.tooManyPixels": "이미지 픽셀 크기가 너무 큽니다: {width}×{height}",
   "image.tooMany": "문서당 이미지 한도 {limit}개를 넘었습니다.",
@@ -2021,8 +2035,11 @@ export const ko = {
   "imageLoader.timeout": "이미지 요청 시간이 {seconds}초를 넘었습니다.",
   "imageLoader.invalidDataUri": "잘못된 data URI 이미지입니다.",
   "imageLoader.httpFailed": "원격 이미지 요청 실패: HTTP {status}",
-  "imageLoader.unsupportedScheme": "HTTP·HTTPS·data 이외의 이미지 URL은 지원하지 않습니다.",
-  "imageLoader.notFound": "Vault 이미지 파일을 찾을 수 없습니다: {path}",
+  "imageLoader.unsupportedScheme":
+    "{scheme}: 주소의 그림은 읽을 수 없습니다. 볼트 안 파일, 이 컴퓨터의 파일 경로(file:/// 주소나 C:\\ 같은 경로), http(s) 주소, data 주소를 쓸 수 있습니다.",
+  "imageLoader.notFound": "그림 파일을 찾을 수 없습니다: {path}",
+  "imageLoader.readFailed": "그림 파일을 읽지 못했습니다: {path} ({detail})",
+  "imageLoader.localUnavailable": "이 기기에서는 볼트 밖 파일을 읽을 수 없습니다: {path}",
 
   // Written into the exported HTML (legacy-port/htmlExport.ts, read through tOut)
   "htmlOut.task.done": "완료",

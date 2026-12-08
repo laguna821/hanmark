@@ -3,6 +3,8 @@ import { pngDiagramMark } from "./pngMeta";
 import { resolveOutputLocale, t, tOut, type Locale } from "../i18n";
 import { errorMessage } from "../utils/errors";
 import { transformMarkdownImageTokens } from "./markdownImageTokens";
+import { FORMAT_MIME, metafileSize, sniffImageFormat } from "./imageFormat";
+import { UnembeddableImageError } from "./imageNormalize";
 
 export interface LoadedImage {
   data: Uint8Array | ArrayBuffer;
@@ -36,6 +38,11 @@ export interface ImageReference {
 
 export interface ResolvedImageAsset extends ImageReference {
   safeName: string;
+  /**
+   * The BinData name when it differs from `safeName`: a metafile (WMF, EMF) goes into
+   * HWPX as it is, under a PNG name Kordoc accepts until the package is finished (R-038).
+   */
+  binName?: string;
   itemId: string;
   mimeType: string;
   data: Uint8Array;
@@ -50,6 +57,8 @@ export interface ResolvedImageAsset extends ImageReference {
 export interface ImageFailure extends ImageReference {
   stage: "resolve" | "place";
   message: string;
+  /** Set when trying again cannot help: this export can never carry the picture's format (R-038). */
+  permanent?: true;
 }
 
 export interface ImageResolutionResult {
@@ -170,13 +179,24 @@ function jpegDimensions(data: Uint8Array): { width: number; height: number } | n
   return null;
 }
 
+type InspectedExtension = "png" | "jpg" | "gif" | "bmp" | "emf" | "wmf";
+
+/** Size given to a metafile that states none: a picture as wide as a narrow page column. */
+const METAFILE_DEFAULT_SIZE = { width: 600, height: 450 };
+
 export function inspectImage(data: Uint8Array): {
   mimeType: string;
-  extension: "png" | "jpg" | "gif" | "bmp";
+  extension: InspectedExtension;
   width: number;
   height: number;
 } {
-  let result: { mimeType: string; extension: "png" | "jpg" | "gif" | "bmp"; width: number; height: number } | null = null;
+  let result: { mimeType: string; extension: InspectedExtension; width: number; height: number } | null = null;
+  const format = sniffImageFormat(data);
+  if (format === "emf" || format === "wmf") {
+    // A metafile drawn with lines and shapes (one that wraps a bitmap was already
+    // turned into that bitmap by the loader): HWPX and DOCX take it as it is (R-038).
+    return { mimeType: FORMAT_MIME[format], extension: format, ...(metafileSize(data) ?? METAFILE_DEFAULT_SIZE) };
+  }
   if (
     data.length >= 24 &&
     data[0] === 0x89 && data[1] === 0x50 && data[2] === 0x4e && data[3] === 0x47 &&
@@ -259,9 +279,13 @@ export async function resolveMarkdownImages(
         const mark = pngDiagramMark(data);
         const scale = mark?.scale ?? 1;
         const display = imageDisplaySize(inspected.width / scale, inspected.height / scale, options.maxDisplayWidthHu);
+        // Kordoc places pictures by name and knows no metafile names; it gets a PNG
+        // name and the package is given the metafile itself (hydrateKordocImages).
+        const metafile = inspected.extension === "emf" || inspected.extension === "wmf";
         assets.push({
           ...reference,
-          safeName: `${base}.${inspected.extension}`,
+          safeName: `${base}.${metafile ? "png" : inspected.extension}`,
+          ...(metafile ? { binName: `${base}.${inspected.extension}` } : {}),
           itemId: base,
           mimeType: inspected.mimeType,
           data,
@@ -277,7 +301,8 @@ export async function resolveMarkdownImages(
         failures.push({
           ...reference,
           stage: "resolve",
-          message: errorMessage(error)
+          message: errorMessage(error),
+          ...(error instanceof UnembeddableImageError ? { permanent: true as const } : {})
         });
         completed++;
         options.onProgress?.({ completed, total: references.length, source: reference.source, status: "failed" });
@@ -313,7 +338,9 @@ export function rewriteMarkdownForResolvedImages(
   return transformImageTokens(markdown, (token) => {
     const asset = bySource.get(token.source);
     if (asset) {
-      if (token.kind === "markdown") return token.raw.replace(token.source, asset.safeName);
+      // Always a plain token: Kordoc reads neither <angle-bracket> destinations (pictures
+      // whose names have spaces, wiki embeds such as ![[Pasted image 1.png]]) nor
+      // escaped ones, so keeping the original spelling left them unplaced (R-038).
       const alt = (token.alt || defaultAlt)
         .replace(/\[/g, " ").replace(/\]/g, " ").replace(/[\r\n]/g, " ").trim() || defaultAlt;
       return `![${alt}](${asset.safeName})`;
@@ -422,7 +449,8 @@ export async function hydrateKordocImages(
   const manifestFile = zip.file("Contents/content.hpf");
   if (!sectionFile || !manifestFile) throw new Error(t("image.hwpxPartsMissing"));
   let section = await sectionFile.async("string");
-  const manifest = await manifestFile.async("string");
+  let manifest = await manifestFile.async("string");
+  let manifestChanged = false;
   const byId = new Map(assets.map((asset) => [asset.itemId, asset]));
   const placedCounts = new Map<string, number>();
   let placedOccurrences = 0;
@@ -455,9 +483,26 @@ export async function hydrateKordocImages(
       });
       continue;
     }
-    zip.file(`BinData/${asset.safeName}`, asset.data);
+    if (asset.binName && asset.binName !== asset.safeName) {
+      // A metafile: the PNG-named part Kordoc made becomes the metafile, with the
+      // media type Hancom Office writes for it (R-038).
+      zip.remove(`BinData/${asset.safeName}`);
+      zip.file(`BinData/${asset.binName}`, asset.data);
+      const binName = asset.binName;
+      manifest = manifest.replace(
+        new RegExp(`<opf:item\\b[^>]*\\bid="${asset.itemId}"[^>]*/>`, "u"),
+        (item) => item
+          .replace(`href="BinData/${asset.safeName}"`, `href="BinData/${binName}"`)
+          .replace(/\bmedia-type="[^"]*"/u, `media-type="${asset.mimeType}"`)
+      );
+      manifestChanged = true;
+    } else {
+      zip.file(`BinData/${asset.safeName}`, asset.data);
+    }
     placedAssets.push(asset);
   }
+  // Written only when a metafile renamed a part, so other documents keep their bytes.
+  if (manifestChanged) zip.file("Contents/content.hpf", manifest);
 
   const diagramIds = new Map(placedAssets.filter((asset) => asset.diagram).map((asset) => [asset.itemId, asset.diagram?.captionFollows === true]));
   const headerFile = zip.file("Contents/header.xml");
